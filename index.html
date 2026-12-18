@@ -1,0 +1,81 @@
+<!doctype html><html lang="pt-BR"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>LIFE CONTROL AI</title><meta name="theme-color" content="#6d4aff">
+<link rel="manifest" href="manifest.webmanifest"><link rel="icon" href="icon.svg"><link rel="apple-touch-icon" href="icon.svg">
+<style>
+:root{--p:#6d4aff;--b:#2f7bff;--bg:#f6f7fb;--c:#fff;--t:#1d2033;--m:#6b7089;--r:16px}
+*{box-sizing:border-box}body{margin:0;font:16px system-ui,sans-serif;background:var(--bg);color:var(--t);padding-bottom:80px}
+header{background:linear-gradient(135deg,var(--p),var(--b));color:#fff;padding:20px 16px 24px;border-radius:0 0 24px 24px}
+header h1{margin:0;font-size:20px}header p{margin:4px 0 0;opacity:.9}main{padding:16px;max-width:720px;margin:auto}
+.card{background:var(--c);border-radius:var(--r);padding:14px;margin-bottom:12px;box-shadow:0 1px 4px #0001}
+.task{display:flex;gap:10px;align-items:flex-start}.task.done .tt{text-decoration:line-through;color:var(--m)}
+.tt{font-weight:600}.meta{font-size:13px;color:var(--m)}.late{color:#d63a3a}
+.pill{font-size:12px;padding:2px 8px;border-radius:99px;background:#eee8ff;color:var(--p)}.p1{background:#ffe3e3;color:#c22}.p2{background:#fff1d6;color:#a60}
+input,select,textarea,button{font:inherit;padding:12px;border-radius:12px;border:1px solid #d9dcea;width:100%;margin-top:8px}
+button{background:var(--p);color:#fff;border:0;cursor:pointer;min-height:44px}button.s{background:#eee8ff;color:var(--p);width:auto;margin:0 4px 0 0;padding:6px 12px;min-height:36px}
+nav{position:fixed;bottom:0;left:0;right:0;display:flex;background:#fff;border-top:1px solid #e3e5f0;padding-bottom:env(safe-area-inset-bottom)}
+nav button{background:none;color:var(--m);border-radius:0;margin:0;border:0}nav button.on{color:var(--p);font-weight:700}
+.bar{height:8px;background:#e6e8f5;border-radius:9px;overflow:hidden}.bar i{display:block;height:100%;background:linear-gradient(90deg,var(--p),var(--b))}
+.empty{text-align:center;color:var(--m);padding:28px}.row{display:flex;gap:8px}
+</style></head><body>
+<header><h1 id="gr"></h1><p id="dt"></p></header><main id="v"></main>
+<nav><button data-v="home">Início</button><button data-v="tasks">Tarefas</button><button data-v="ai">Analista</button><button data-v="cfg">Ajustes</button></nav>
+<script>
+const $=s=>document.querySelector(s),E=s=>String(s??'').replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
+let db,tasks=[],view='home',q='',edit=null;
+const open=()=>new Promise((ok,no)=>{const r=indexedDB.open('lifecontrol',1);r.onupgradeneeded=()=>r.result.createObjectStore('tasks',{keyPath:'id'});r.onsuccess=()=>ok(r.result);r.onerror=()=>no(r.error)});
+const st=m=>db.transaction('tasks',m).objectStore('tasks');
+const load=()=>new Promise(ok=>{const r=st('readonly').getAll();r.onsuccess=()=>{tasks=r.result;ok()}});
+const save=t=>new Promise(ok=>{st('readwrite').put(t).transaction.oncomplete=ok});
+const del=id=>new Promise(ok=>{st('readwrite').delete(id).transaction.oncomplete=ok});
+const dt=t=>t.date?new Date(t.date+'T'+(t.time||'23:59')):null;
+const late=t=>!t.done&&dt(t)&&dt(t)<new Date();
+const today=()=>new Date().toISOString().slice(0,10).replace(/.*/,()=>{const d=new Date();return d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0')});
+const score=t=>(4-t.prio)*10+(late(t)?50:0)+(t.date===today()?20:0)-(dt(t)?Math.min((dt(t)-new Date())/36e5,72)/4:0);
+const sorted=l=>[...l].sort((a,b)=>score(b)-score(a));
+const next=t=>{const d=new Date(t.date+'T12:00');const k=t.rec;if(k==='daily')d.setDate(d.getDate()+1);if(k==='weekly')d.setDate(d.getDate()+7);if(k==='monthly')d.setMonth(d.getMonth()+1);return {...t,id:crypto.randomUUID(),done:false,date:d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0')}};
+function card(t){return `<div class="card task ${t.done?'done':''}"><input type="checkbox" style="width:24px;margin:2px 0" ${t.done?'checked':''} onchange="toggle('${t.id}')" aria-label="Concluir"><div style="flex:1"><div class="tt">${E(t.title)}</div>
+<div class="meta ${late(t)?'late':''}">${t.date?E(t.date.split('-').reverse().join('/'))+' '+E(t.time||''):'Sem prazo'}${late(t)?' · atrasada':''}${t.dur?' · '+t.dur+' min':''}</div>
+<div style="margin-top:6px"><span class="pill p${t.prio}">${['','Alta','Média','Baixa'][t.prio]}</span> <span class="pill">${E(t.cat||'Geral')}</span>${t.rec?' <span class="pill">↻ '+{daily:'diária',weekly:'semanal',monthly:'mensal'}[t.rec]+'</span>':''}</div>
+${t.desc||t.notes?`<div class="meta" style="margin-top:6px">${E(t.desc)} ${E(t.notes)}</div>`:''}
+<div style="margin-top:8px"><button class="s" onclick="editT('${t.id}')">Editar</button><button class="s" onclick="rm('${t.id}')">Excluir</button></div></div></div>`}
+window.toggle=async id=>{const t=tasks.find(x=>x.id===id);t.done=!t.done;await save(t);if(t.done&&t.rec&&t.date)await save(next(t));await load();render()};
+window.rm=async id=>{if(confirm('Excluir esta tarefa?')){await del(id);await load();render()}};
+window.editT=id=>{edit=tasks.find(x=>x.id===id);view='form';render()};
+function home(){const td=tasks.filter(t=>t.date===today()),dn=td.filter(t=>t.done).length,pend=sorted(tasks.filter(t=>!t.done)),lt=pend.filter(late),up=pend.filter(t=>!late(t)&&t.date).sort((a,b)=>dt(a)-dt(b)).slice(0,3),pct=td.length?Math.round(dn/td.length*100):0;
+return `<div class="card"><b>Progresso de hoje</b><div class="meta">${dn} de ${td.length} concluídas</div><div class="bar"><i style="width:${pct}%"></i></div></div>
+<div class="card"><b>Resumo</b><p>${summary()[0]}</p></div>
+<h3>Prioridades</h3>${pend.slice(0,6).map(card).join('')||'<div class="empty">Nada pendente. Toque em Tarefas para criar a primeira.</div>'}
+${lt.length?`<h3 class="late">Atrasadas (${lt.length})</h3>`+lt.map(card).join(''):''}<h3>Próximos compromissos</h3>${up.map(card).join('')||'<div class="empty">Sem compromissos com data.</div>'}`}
+function tasksV(){const l=sorted(tasks).filter(t=>(t.title+t.desc+t.cat).toLowerCase().includes(q.toLowerCase()));
+return `<button onclick="edit=null;view='form';render()">+ Nova tarefa</button><input id="q" placeholder="Pesquisar..." value="${E(q)}" oninput="q=this.value;render(true)">${l.map(card).join('')||'<div class="empty">Nenhuma tarefa encontrada.</div>'}`}
+function form(){const t=edit||{prio:2,rec:''};return `<form onsubmit="return saveF(event)" class="card"><b>${edit?'Editar':'Nova'} tarefa</b>
+<input name="title" required placeholder="Título" value="${E(t.title)}"><textarea name="desc" placeholder="Descrição">${E(t.desc)}</textarea>
+<div class="row"><input type="date" name="date" value="${t.date||''}"><input type="time" name="time" value="${t.time||''}"></div>
+<select name="prio"><option value="1" ${t.prio==1?'selected':''}>Prioridade alta</option><option value="2" ${t.prio==2?'selected':''}>Prioridade média</option><option value="3" ${t.prio==3?'selected':''}>Prioridade baixa</option></select>
+<input name="cat" placeholder="Categoria" value="${E(t.cat)}"><input type="number" min="0" name="dur" placeholder="Duração estimada (min)" value="${t.dur||''}">
+<select name="rec"><option value="">Não repete</option><option value="daily" ${t.rec=='daily'?'selected':''}>Diária</option><option value="weekly" ${t.rec=='weekly'?'selected':''}>Semanal</option><option value="monthly" ${t.rec=='monthly'?'selected':''}>Mensal</option></select>
+<textarea name="notes" placeholder="Observações">${E(t.notes)}</textarea><button>Salvar</button><button type="button" class="s" style="margin-top:8px" onclick="view='tasks';render()">Cancelar</button></form>`}
+window.saveF=async e=>{e.preventDefault();const f=Object.fromEntries(new FormData(e.target));await save({...(edit||{id:crypto.randomUUID(),done:false}),...f,prio:+f.prio,dur:+f.dur||0});await load();edit=null;view='tasks';render();return false};
+function summary(){const p=tasks.filter(t=>!t.done),L=p.filter(late),td=p.filter(t=>t.date===today()),mins=td.reduce((s,t)=>s+(t.dur||30),0),out=[];
+out.push(`Você tem ${p.length} tarefa(s) pendente(s), ${td.length} para hoje e ${L.length} atrasada(s).`);
+const sl=td.filter(t=>t.time).sort((a,b)=>a.time.localeCompare(b.time)),conf=[];for(let i=1;i<sl.length;i++)if(sl[i].time===sl[i-1].time)conf.push(sl[i].title+' e '+sl[i-1].title+' no mesmo horário ('+sl[i].time+')');
+return [out[0],L,td,mins,conf,p]}
+function ai(){const [s,L,td,mins,conf,p]=summary(),ord=sorted(p).slice(0,6),defer=p.filter(t=>t.prio===3&&!late(t)&&t.date!==today()).slice(0,3);
+return `<div class="card"><b>Situação atual</b><p>${s}</p></div>
+<div class="card"><b>Ordem recomendada</b><ol>${ord.map(t=>`<li>${E(t.title)} <span class="meta">${late(t)?'(atrasada) ':''}prioridade ${['','alta','média','baixa'][t.prio]}</span></li>`).join('')||'<li>Nada pendente.</li>'}</ol><div class="meta">Critério: prioridade, atraso e proximidade do prazo.</div></div>
+<div class="card"><b>Alertas</b><ul>${L.length?`<li>${L.length} tarefa(s) atrasada(s): resolva ou reagende.</li>`:''}${conf.map(c=>`<li>Conflito: ${E(c)}.</li>`).join('')}${mins>480?`<li>Hoje há cerca de ${Math.round(mins/60)}h de trabalho estimado: excesso. Adie algo.</li>`:''}${!L.length&&!conf.length&&mins<=480?'<li>Nenhum problema detectado.</li>':''}</ul>
+${defer.length?`<div class="meta">Podem esperar: ${defer.map(t=>E(t.title)).join(', ')}.</div>`:''}<div class="meta">Tempo estimado de hoje: ${mins} min.</div></div>
+<div class="card meta"><b>Sobre este analista</b><br>É uma análise por regras sobre seus dados reais, <b>não uma IA generativa</b>. O módulo de modelo local (GGUF/WebLLM) ainda não está integrado; veja o README.</div>`}
+function cfg(){const ok='Notification' in window;return `<div class="card"><b>Notificações</b><p class="meta">Funcionam enquanto o app está aberto (navegador não garante avisos em segundo plano).</p><button onclick="askN()">${ok?'Ativar notificações ('+Notification.permission+')':'Indisponível neste navegador'}</button></div>
+<div class="card"><b>Dados</b><p class="meta">Tudo fica neste aparelho (IndexedDB).</p><button class="s" onclick="exp()">Exportar backup</button></div>`}
+window.askN=async()=>{if('Notification' in window){await Notification.requestPermission();render()}};
+window.exp=()=>{const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([JSON.stringify(tasks,null,1)],{type:'application/json'}));a.download='life-control-backup.json';a.click()};
+function render(keep){const h=new Date().getHours();$('#gr').textContent=(h<12?'Bom dia':h<18?'Boa tarde':'Boa noite')+' 👋 LIFE CONTROL AI';
+$('#dt').textContent=new Date().toLocaleString('pt-BR',{dateStyle:'full',timeStyle:'short'});
+document.querySelectorAll('nav button').forEach(b=>b.classList.toggle('on',b.dataset.v===view||(view==='form'&&b.dataset.v==='tasks')));
+$('#v').innerHTML={home,tasks:tasksV,form,ai,cfg}[view]();if(keep){const i=$('#q');if(i){i.focus();i.setSelectionRange(q.length,q.length)}}}
+document.querySelector('nav').onclick=e=>{if(e.target.dataset.v){view=e.target.dataset.v;edit=null;render()}};
+const notified=new Set();function tick(){render(true);if(!('Notification' in window)||Notification.permission!=='granted')return;tasks.filter(t=>!t.done&&dt(t)).forEach(t=>{const m=(dt(t)-new Date())/6e4,k=t.id+(m<0?'l':'s');if(m<=15&&!notified.has(k)){notified.add(k);new Notification(m<0?'Atrasada: '+t.title:'Em breve: '+t.title)}})}
+(async()=>{db=await open();await load();render();setInterval(()=>{if(view!=='form')tick()},60000);if('serviceWorker' in navigator)navigator.serviceWorker.register('sw.js')})();
+</script></body></html>
