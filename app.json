@@ -1,0 +1,30 @@
+{
+  "expo": {
+    "name": "Life Control AI",
+    "slug": "life-control-ai",
+    "scheme": "lifecontrolai",
+    "version": "1.0.0",
+    "orientation": "portrait",
+    "userInterfaceStyle": "light",
+    "newArchEnabled": true,
+    "plugins": [
+      "expo-router",
+      "expo-notifications",
+      "expo-sqlite"
+    ],
+    "ios": {
+      "supportsTablet": true,
+      "bundleIdentifier": "com.vlanando.lifecontrolai"
+    },
+    "android": {
+      "package": "com.vlanando.lifecontrolai",
+      "permissions": [
+        "POST_NOTIFICATIONS",
+        "RECEIVE_BOOT_COMPLETED"
+      ]
+    },
+    "web": {
+      "bundler": "metro"
+    }
+  }
+}
