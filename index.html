@@ -17,9 +17,16 @@ nav{position:fixed;bottom:0;left:0;right:0;display:flex;background:#fff;border-t
 nav button{background:none;color:var(--m);border-radius:0;margin:0;border:0}nav button.on{color:var(--p);font-weight:700}
 .bar{height:8px;background:#e6e8f5;border-radius:9px;overflow:hidden}.bar i{display:block;height:100%;background:linear-gradient(90deg,var(--p),var(--b))}
 .empty{text-align:center;color:var(--m);padding:28px}.row{display:flex;gap:8px}
+.brand{display:inline-block;background:#fff;padding:3px 8px;border-radius:99px;margin-bottom:6px;font-size:11px;font-weight:800;letter-spacing:.5px}.brand b:first-child{color:#2f7bff}.brand b:last-child{color:#ff8a1f}
+.th{display:flex;gap:6px;flex-wrap:wrap;margin-top:8px}.th img{width:72px;height:72px;object-fit:cover;border-radius:12px}
+#ov{position:fixed;inset:0;background:#000d;display:none;align-items:center;justify-content:center;z-index:9}#ov img{max-width:96%;max-height:92%;border-radius:12px}
+body.min header{background:none;color:var(--t);padding:12px 16px 4px;border-radius:0}body.min .brand{background:none;padding:0}body.min .xtra,body.min .pill{display:none}body.min .card{box-shadow:none;border:1px solid #e6e8f5}
+nav button,button{min-height:48px}
+.kb{display:flex;gap:12px;overflow-x:auto;scroll-snap-type:x mandatory;margin:0 -16px;padding:0 16px 8px}.kc{flex:0 0 84%;scroll-snap-align:start;background:#eceefa;border-radius:var(--r);padding:10px}.kc h4{margin:4px 4px 10px}.kc .card{margin-bottom:10px}
+@media(min-width:700px){.kc{flex:0 0 32%}}nav button{font-size:13px;padding:10px 2px}
 </style></head><body>
-<header><h1 id="gr"></h1><p id="dt"></p></header><main id="v"></main>
-<nav><button data-v="home">Início</button><button data-v="tasks">Tarefas</button><button data-v="ai">Analista</button><button data-v="cfg">Ajustes</button></nav>
+<header><div class="brand"><b>Tinto</b><b>max</b></div><h1 id="gr"></h1><p id="dt"></p></header><div id="ov" onclick="this.style.display='none'"><img alt=""></div><main id="v"></main>
+<nav><button data-v="home">Início</button><button data-v="tasks">Tarefas</button><button data-v="kb">Kanban</button><button data-v="ai">Analista</button><button data-v="cfg">Ajustes</button></nav>
 <script>
 const $=s=>document.querySelector(s),E=s=>String(s??'').replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
 let db,tasks=[],view='home',q='',edit=null;
@@ -38,13 +45,19 @@ function card(t){return `<div class="card task ${t.done?'done':''}"><input type=
 <div class="meta ${late(t)?'late':''}">${t.date?E(t.date.split('-').reverse().join('/'))+' '+E(t.time||''):'Sem prazo'}${late(t)?' · atrasada':''}${t.dur?' · '+t.dur+' min':''}</div>
 <div style="margin-top:6px"><span class="pill p${t.prio}">${['','Alta','Média','Baixa'][t.prio]}</span> <span class="pill">${E(t.cat||'Geral')}</span>${t.rec?' <span class="pill">↻ '+{daily:'diária',weekly:'semanal',monthly:'mensal'}[t.rec]+'</span>':''}</div>
 ${t.desc||t.notes?`<div class="meta" style="margin-top:6px">${E(t.desc)} ${E(t.notes)}</div>`:''}
-<div style="margin-top:8px"><button class="s" onclick="editT('${t.id}')">Editar</button><button class="s" onclick="rm('${t.id}')">Excluir</button></div></div></div>`}
-window.toggle=async id=>{const t=tasks.find(x=>x.id===id);t.done=!t.done;await save(t);if(t.done&&t.rec&&t.date)await save(next(t));await load();render()};
-window.rm=async id=>{if(confirm('Excluir esta tarefa?')){await del(id);await load();render()}};
+${(t.imgs||[]).length?'<div class="th">'+t.imgs.map(s=>`<img src="${s}" onclick="zoom(this.src)" alt="">`).join('')+'</div>':''}<div style="margin-top:8px"><button class="s" onclick="editT('${t.id}')">Editar</button><button class="s" onclick="rm('${t.id}')">Excluir</button></div></div></div>`}
+window.toggle=async id=>{const t=tasks.find(x=>x.id===id);t.done=!t.done;await save(t);if(t.done&&t.rec&&t.date)await save(next(t));await load();render();syncN()};
+window.rm=async id=>{if(confirm('Excluir esta tarefa?')){await del(id);await load();render();syncN()}};
 window.editT=id=>{edit=tasks.find(x=>x.id===id);view='form';render()};
+const sts=t=>t.done?'done':(t.status&&t.status!=='done'?t.status:'todo');
+window.mv=async(id,d)=>{const t=tasks.find(x=>x.id===id),o=['todo','doing','done'],n=o[Math.max(0,Math.min(2,o.indexOf(sts(t))+d))],was=t.done;t.status=n;t.done=n==='done';await save(t);if(t.done&&!was&&t.rec&&t.date)await save(next(t));await load();render();syncN()};
+function kb(){const C=[['todo','A fazer'],['doing','Em andamento'],['done','Feito']];
+return `<button onclick="edit=null;view='form';render()">+ Nova tarefa</button><p class="meta">Use ◀ ▶ para mover o cartão entre as colunas. Deslize para o lado para ver todas.</p><div class="kb">`+C.map(([k,n])=>{const l=sorted(tasks).filter(t=>sts(t)===k);
+return `<div class="kc"><h4>${n} <span class="meta">(${l.length})</span></h4>`+(l.map(t=>`<div class="card"><div class="tt">${E(t.title)}</div><div class="meta ${late(t)?'late':''}">${t.date?E(t.date.split('-').reverse().join('/'))+' '+E(t.time||''):'Sem prazo'}${late(t)?' · atrasada':''}</div><span class="pill p${t.prio}">${['','Alta','Média','Baixa'][t.prio]}</span>${(t.imgs||[]).length?`<div class="th"><img src="${t.imgs[0]}" onclick="zoom(this.src)" alt=""></div>`:''}
+<div style="margin-top:8px"><button class="s" onclick="mv('${t.id}',-1)" ${k==='todo'?'disabled':''} aria-label="Mover para trás">◀</button><button class="s" onclick="mv('${t.id}',1)" ${k==='done'?'disabled':''} aria-label="Mover para frente">▶</button><button class="s" onclick="editT('${t.id}')">Editar</button></div></div>`).join('')||'<div class="empty">Vazio</div>')+'</div>'}).join('')+'</div>'}
 function home(){const td=tasks.filter(t=>t.date===today()),dn=td.filter(t=>t.done).length,pend=sorted(tasks.filter(t=>!t.done)),lt=pend.filter(late),up=pend.filter(t=>!late(t)&&t.date).sort((a,b)=>dt(a)-dt(b)).slice(0,3),pct=td.length?Math.round(dn/td.length*100):0;
-return `<div class="card"><b>Progresso de hoje</b><div class="meta">${dn} de ${td.length} concluídas</div><div class="bar"><i style="width:${pct}%"></i></div></div>
-<div class="card"><b>Resumo</b><p>${summary()[0]}</p></div>
+return `<div class="card xtra"><b>Progresso de hoje</b><div class="meta">${dn} de ${td.length} concluídas</div><div class="bar"><i style="width:${pct}%"></i></div></div>
+<div class="card xtra"><b>Resumo</b><p>${summary()[0]}</p></div>
 <h3>Prioridades</h3>${pend.slice(0,6).map(card).join('')||'<div class="empty">Nada pendente. Toque em Tarefas para criar a primeira.</div>'}
 ${lt.length?`<h3 class="late">Atrasadas (${lt.length})</h3>`+lt.map(card).join(''):''}<h3>Próximos compromissos</h3>${up.map(card).join('')||'<div class="empty">Sem compromissos com data.</div>'}`}
 function tasksV(){const l=sorted(tasks).filter(t=>(t.title+t.desc+t.cat).toLowerCase().includes(q.toLowerCase()));
@@ -55,8 +68,10 @@ function form(){const t=edit||{prio:2,rec:''};return `<form onsubmit="return sav
 <select name="prio"><option value="1" ${t.prio==1?'selected':''}>Prioridade alta</option><option value="2" ${t.prio==2?'selected':''}>Prioridade média</option><option value="3" ${t.prio==3?'selected':''}>Prioridade baixa</option></select>
 <input name="cat" placeholder="Categoria" value="${E(t.cat)}"><input type="number" min="0" name="dur" placeholder="Duração estimada (min)" value="${t.dur||''}">
 <select name="rec"><option value="">Não repete</option><option value="daily" ${t.rec=='daily'?'selected':''}>Diária</option><option value="weekly" ${t.rec=='weekly'?'selected':''}>Semanal</option><option value="monthly" ${t.rec=='monthly'?'selected':''}>Mensal</option></select>
-<textarea name="notes" placeholder="Observações">${E(t.notes)}</textarea><button>Salvar</button><button type="button" class="s" style="margin-top:8px" onclick="view='tasks';render()">Cancelar</button></form>`}
-window.saveF=async e=>{e.preventDefault();const f=Object.fromEntries(new FormData(e.target));await save({...(edit||{id:crypto.randomUUID(),done:false}),...f,prio:+f.prio,dur:+f.dur||0});await load();edit=null;view='tasks';render();return false};
+<label class="meta">Imagens</label><input type="file" name="imgs" accept="image/*" multiple>${(t.imgs||[]).length?'<div class="th">'+t.imgs.map((s,i)=>`<img src="${s}" onclick="rmImg(${i})" alt="">`).join('')+'</div><div class="meta">Toque numa imagem para removê-la.</div>':''}<textarea name="notes" placeholder="Observações">${E(t.notes)}</textarea><button>Salvar</button><button type="button" class="s" style="margin-top:8px" onclick="view='tasks';render()">Cancelar</button></form>`}
+const shrink=file=>new Promise(ok=>{const r=new FileReader();r.onload=()=>{const i=new Image();i.onload=()=>{const k=Math.min(1,1024/Math.max(i.width,i.height)),c=document.createElement('canvas');c.width=i.width*k;c.height=i.height*k;c.getContext('2d').drawImage(i,0,0,c.width,c.height);ok(c.toDataURL('image/jpeg',.72))};i.onerror=()=>ok(null);i.src=r.result};r.onerror=()=>ok(null);r.readAsDataURL(file)});
+window.saveF=async e=>{e.preventDefault();const fd=new FormData(e.target),f=Object.fromEntries(fd),files=fd.getAll('imgs').filter(x=>x.size);delete f.imgs;const nw=(await Promise.all(files.map(shrink))).filter(Boolean);await save({...(edit||{id:crypto.randomUUID(),done:false}),...f,prio:+f.prio,dur:+f.dur||0,imgs:[...(edit?.imgs||[]),...nw]});await load();edit=null;view='tasks';render();syncN();return false};
+window.zoom=s=>{$('#ov img').src=s;$('#ov').style.display='flex'};window.rmImg=i=>{edit.imgs.splice(i,1);render()};
 function summary(){const p=tasks.filter(t=>!t.done),L=p.filter(late),td=p.filter(t=>t.date===today()),mins=td.reduce((s,t)=>s+(t.dur||30),0),out=[];
 out.push(`Você tem ${p.length} tarefa(s) pendente(s), ${td.length} para hoje e ${L.length} atrasada(s).`);
 const sl=td.filter(t=>t.time).sort((a,b)=>a.time.localeCompare(b.time)),conf=[];for(let i=1;i<sl.length;i++)if(sl[i].time===sl[i-1].time)conf.push(sl[i].title+' e '+sl[i-1].title+' no mesmo horário ('+sl[i].time+')');
@@ -67,15 +82,21 @@ return `<div class="card"><b>Situação atual</b><p>${s}</p></div>
 <div class="card"><b>Alertas</b><ul>${L.length?`<li>${L.length} tarefa(s) atrasada(s): resolva ou reagende.</li>`:''}${conf.map(c=>`<li>Conflito: ${E(c)}.</li>`).join('')}${mins>480?`<li>Hoje há cerca de ${Math.round(mins/60)}h de trabalho estimado: excesso. Adie algo.</li>`:''}${!L.length&&!conf.length&&mins<=480?'<li>Nenhum problema detectado.</li>':''}</ul>
 ${defer.length?`<div class="meta">Podem esperar: ${defer.map(t=>E(t.title)).join(', ')}.</div>`:''}<div class="meta">Tempo estimado de hoje: ${mins} min.</div></div>
 <div class="card meta"><b>Sobre este analista</b><br>É uma análise por regras sobre seus dados reais, <b>não uma IA generativa</b>. O módulo de modelo local (GGUF/WebLLM) ainda não está integrado; veja o README.</div>`}
-function cfg(){const ok='Notification' in window;return `<div class="card"><b>Notificações</b><p class="meta">Funcionam enquanto o app está aberto (navegador não garante avisos em segundo plano).</p><button onclick="askN()">${ok?'Ativar notificações ('+Notification.permission+')':'Indisponível neste navegador'}</button></div>
+function cfg(){const ok='Notification' in window;return `<div class="card"><b>Modo minimalista</b><p class="meta">Menos informação na tela e visual mais limpo.</p><button onclick="toggleMin()">${document.body.classList.contains('min')?'Desativar':'Ativar'}</button></div><div class="card"><b>Notificações</b>${NL()?'<p class="meta">App instalado: os avisos são agendados no sistema e chegam em segundo plano.</p>':''}<p class="meta">Funcionam enquanto o app está aberto (navegador não garante avisos em segundo plano).</p><button onclick="askN()">${ok?'Ativar notificações ('+Notification.permission+')':'Indisponível neste navegador'}</button></div>
 <div class="card"><b>Dados</b><p class="meta">Tudo fica neste aparelho (IndexedDB).</p><button class="s" onclick="exp()">Exportar backup</button></div>`}
-window.askN=async()=>{if('Notification' in window){await Notification.requestPermission();render()}};
+window.askN=async()=>{if(NL()){await NL().requestPermissions();syncN();return render()}if('Notification' in window){await Notification.requestPermission();render()}};
 window.exp=()=>{const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([JSON.stringify(tasks,null,1)],{type:'application/json'}));a.download='life-control-backup.json';a.click()};
 function render(keep){const h=new Date().getHours();$('#gr').textContent=(h<12?'Bom dia':h<18?'Boa tarde':'Boa noite')+' 👋 LIFE CONTROL AI';
 $('#dt').textContent=new Date().toLocaleString('pt-BR',{dateStyle:'full',timeStyle:'short'});
 document.querySelectorAll('nav button').forEach(b=>b.classList.toggle('on',b.dataset.v===view||(view==='form'&&b.dataset.v==='tasks')));
-$('#v').innerHTML={home,tasks:tasksV,form,ai,cfg}[view]();if(keep){const i=$('#q');if(i){i.focus();i.setSelectionRange(q.length,q.length)}}}
+$('#v').innerHTML={home,tasks:tasksV,kb,form,ai,cfg}[view]();if(keep){const i=$('#q');if(i){i.focus();i.setSelectionRange(q.length,q.length)}}}
 document.querySelector('nav').onclick=e=>{if(e.target.dataset.v){view=e.target.dataset.v;edit=null;render()}};
-const notified=new Set();function tick(){render(true);if(!('Notification' in window)||Notification.permission!=='granted')return;tasks.filter(t=>!t.done&&dt(t)).forEach(t=>{const m=(dt(t)-new Date())/6e4,k=t.id+(m<0?'l':'s');if(m<=15&&!notified.has(k)){notified.add(k);new Notification(m<0?'Atrasada: '+t.title:'Em breve: '+t.title)}})}
-(async()=>{db=await open();await load();render();setInterval(()=>{if(view!=='form')tick()},60000);if('serviceWorker' in navigator)navigator.serviceWorker.register('sw.js')})();
+const NL=()=>window.Capacitor?.isNativePlatform?.()&&window.Capacitor.Plugins.LocalNotifications;
+const nid=s=>{let h=0;for(const c of s)h=(h*31+c.charCodeAt(0))|0;return Math.abs(h)%100000000};
+window.toggleMin=()=>{const on=document.body.classList.toggle('min');try{localStorage.setItem('min',on?1:0)}catch{}render()};
+async function syncN(){const L=NL();if(!L)return;try{const p=await L.getPending();if(p.notifications.length)await L.cancel(p);const now=Date.now(),n=[];
+tasks.filter(t=>!t.done&&t.date&&t.time).forEach(t=>{const d=dt(t).getTime();[[d-9e5,'Em 15 min: '],[d,'Agora: ']].forEach(([w,pre],k)=>{if(w>now)n.push({id:nid(t.id)*2+k,title:pre+t.title,body:t.desc||'LIFE CONTROL AI',schedule:{at:new Date(w),allowWhileIdle:true}})})});
+n.sort((a,b)=>a.schedule.at-b.schedule.at);if(n.length)await L.schedule({notifications:n.slice(0,60)})}catch(e){console.error(e)}}
+const notified=new Set();function tick(){render(true);if(NL()||!('Notification' in window)||Notification.permission!=='granted')return;tasks.filter(t=>!t.done&&dt(t)).forEach(t=>{const m=(dt(t)-new Date())/6e4,k=t.id+(m<0?'l':'s');if(m<=15&&!notified.has(k)){notified.add(k);new Notification(m<0?'Atrasada: '+t.title:'Em breve: '+t.title)}})}
+(async()=>{db=await open();try{if(localStorage.getItem('min')==='1')document.body.classList.add('min')}catch{}await load();render();syncN();setInterval(()=>{if(view!=='form')tick()},60000);if('serviceWorker' in navigator)navigator.serviceWorker.register('sw.js')})();
 </script></body></html>
